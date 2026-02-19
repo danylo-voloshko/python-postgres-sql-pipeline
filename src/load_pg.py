@@ -21,7 +21,7 @@ def main():
     conn.autocommit = False
 
     with conn.cursor() as cur:
-        # 1) очистим raw (чтобы можно было перезапускать)
+        # 1) Clear raw table so the script can be safely re-run
         cur.execute("TRUNCATE raw_trades;")
 
         # 2) COPY csv -> raw_trades
@@ -45,7 +45,7 @@ def main():
             buf,
         )
 
-        # 3) Заполним symbols на основе raw_trades (простая категоризация)
+        # 3) Populate symbols from raw_trades (simple categorization)
         cur.execute("""
             INSERT INTO symbols(symbol, category)
             SELECT DISTINCT r.symbol,
@@ -59,11 +59,11 @@ def main():
             ON CONFLICT (symbol) DO NOTHING;
         """)
 
-        # 4) Пересоздадим clean_trades из raw: дедуп + валидация + расчёты
+        # 4) Rebuild clean_trades from raw: de-dup + validation + calculations
         cur.execute("TRUNCATE clean_trades;")
 
-        # дедуп: если trade_id повторяется, берём запись с максимальным close_time (по timestamp)
-        # фильтры: side только LONG/SHORT, цены/qty не пустые, duration >= 0
+        # De-dup rule: if trade_id repeats, keep the record with the latest close_time (by timestamp)
+        # Filters: side must be LONG/SHORT, qty/prices must be present and > 0, duration must be >= 0
         cur.execute("""
             WITH dedup AS (
               SELECT DISTINCT ON (trade_id)
@@ -114,7 +114,7 @@ def main():
               AND EXISTS (SELECT 1 FROM symbols s WHERE s.symbol = t.symbol);
         """)
 
-        # 5) quality stats
+        # 5) Quality stats
         cur.execute("SELECT COUNT(*) FROM raw_trades;")
         raw_count = cur.fetchone()[0]
         cur.execute("SELECT COUNT(*) FROM clean_trades;")
